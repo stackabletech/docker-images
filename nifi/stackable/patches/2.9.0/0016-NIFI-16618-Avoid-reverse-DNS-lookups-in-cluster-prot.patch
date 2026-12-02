@@ -1,0 +1,101 @@
+From 71f5c3f0802b35ce7300a5838af7927c40d42835 Mon Sep 17 00:00:00 2001
+From: Jim Halfpenny <jim.halfpenny@stackable.tech>
+Date: Wed, 2 Dec 2026 10:59:55 +0000
+Subject: NIFI-16618 Avoid reverse DNS lookups in cluster protocol listener
+ (#11958)
+
+- Log the remote IP address of inbound cluster protocol connections instead of resolving it with InetAddress.getHostName().
+- The reverse lookup ran before every request was read, so slow PTR resolution delayed heartbeats and other protocol messages.
+
+Signed-off-by: David Handermann <exceptionfactory@apache.org>
+---
+ .../protocol/impl/SocketProtocolListener.java    |  2 +-
+ .../apache/nifi/io/socket/SocketListener.java    |  2 +-
+ .../org/apache/nifi/io/socket/SocketUtils.java   | 16 ++++++++++++++++
+ .../apache/nifi/io/socket/SocketUtilsTest.java   | 13 +++++++++++++
+ 4 files changed, 31 insertions(+), 2 deletions(-)
+
+diff --git a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/main/java/org/apache/nifi/cluster/protocol/impl/SocketProtocolListener.java b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/main/java/org/apache/nifi/cluster/protocol/impl/SocketProtocolListener.java
+index 4469fdd877c8b7bc6084f962fe3f21fd1ff9fc7d..a670e2df5ca9d9cad651c12d3d9100c07b6572bd 100644
+--- a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/main/java/org/apache/nifi/cluster/protocol/impl/SocketProtocolListener.java
++++ b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/main/java/org/apache/nifi/cluster/protocol/impl/SocketProtocolListener.java
+@@ -133,7 +133,7 @@ public class SocketProtocolListener extends SocketListener implements ProtocolLi
+         String hostname = null;
+         try {
+             final StopWatch stopWatch = new StopWatch(true);
+-            hostname = socket.getInetAddress().getHostName();
++            hostname = SocketUtils.getRemoteHostString(socket);
+             final String requestId = UUID.randomUUID().toString();
+             logger.debug("Received request {} from {}", requestId, hostname);
+ 
+diff --git a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/main/java/org/apache/nifi/io/socket/SocketListener.java b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/main/java/org/apache/nifi/io/socket/SocketListener.java
+index 196013a037a67e62233a210b0cdceee7f9048ede..482e341f96b314f4df52266f5f34c47b7037197f 100644
+--- a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/main/java/org/apache/nifi/io/socket/SocketListener.java
++++ b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/main/java/org/apache/nifi/io/socket/SocketListener.java
+@@ -113,7 +113,7 @@ public abstract class SocketListener {
+                         SocketUtils.closeQuietly(socket);
+                         continue;
+                     } catch (final SocketException se) {
+-                        logger.warn("Failed to communicate with {}", (socket == null ? "Unknown Host" : socket.getInetAddress().getHostName()), se);
++                        logger.warn("Failed to communicate with {}", (socket == null ? "Unknown Host" : SocketUtils.getRemoteHostString(socket)), se);
+                         SocketUtils.closeQuietly(socket);
+                         continue;
+                     } catch (final Throwable t12) {
+diff --git a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/main/java/org/apache/nifi/io/socket/SocketUtils.java b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/main/java/org/apache/nifi/io/socket/SocketUtils.java
+index 4bee453062e78f5416eaf2beba294426bffd2b9a..253df8cf1cb26fbf0592e576f012dcf7b5995f67 100644
+--- a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/main/java/org/apache/nifi/io/socket/SocketUtils.java
++++ b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/main/java/org/apache/nifi/io/socket/SocketUtils.java
+@@ -25,6 +25,7 @@ import java.io.IOException;
+ import java.net.InetSocketAddress;
+ import java.net.ServerSocket;
+ import java.net.Socket;
++import java.net.SocketAddress;
+ import java.security.cert.CertificateException;
+ import javax.net.ssl.SSLContext;
+ import javax.net.ssl.SSLException;
+@@ -192,6 +193,21 @@ public final class SocketUtils {
+         }
+     }
+ 
++    /**
++     * Returns the remote host of the given socket for logging without performing a reverse DNS lookup.
++     * Unlike {@link java.net.InetAddress#getHostName()}, this returns the IP address literal when no hostname is known.
++     *
++     * @param socket the connected socket
++     * @return the remote hostname if already known, otherwise the IP address literal
++     */
++    public static String getRemoteHostString(final Socket socket) {
++        final SocketAddress remoteAddress = socket.getRemoteSocketAddress();
++        if (remoteAddress instanceof final InetSocketAddress inetSocketAddress) {
++            return inetSocketAddress.getHostString();
++        }
++        return String.valueOf(remoteAddress);
++    }
++
+     /**
+      * Returns {@code true} if this exception is due to a TLS problem (either directly or because of its cause, if present). Traverses the cause chain recursively.
+      *
+diff --git a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/test/java/org/apache/nifi/io/socket/SocketUtilsTest.java b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/test/java/org/apache/nifi/io/socket/SocketUtilsTest.java
+index 22b02ab93602519f5ae3d23e933c733a2ba44c2a..ee58232b03a97fdd262b478a823122dc0b58c4da 100644
+--- a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/test/java/org/apache/nifi/io/socket/SocketUtilsTest.java
++++ b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster-protocol/src/test/java/org/apache/nifi/io/socket/SocketUtilsTest.java
+@@ -35,6 +35,19 @@ class SocketUtilsTest {
+ 
+     private static final String LOCALHOST = "localhost";
+ 
++    @Test
++    void testGetRemoteHostStringAcceptedSocket() throws IOException {
++        final InetAddress loopbackAddress = InetAddress.getLoopbackAddress();
++        try (
++                ServerSocket serverSocket = new ServerSocket(0, 1, loopbackAddress);
++                Socket clientSocket = new Socket(loopbackAddress, serverSocket.getLocalPort());
++                Socket acceptedSocket = serverSocket.accept()
++        ) {
++            assertTrue(clientSocket.isConnected());
++            assertEquals(loopbackAddress.getHostAddress(), SocketUtils.getRemoteHostString(acceptedSocket));
++        }
++    }
++
+     @Test
+     void testCreateSocketConnected() throws IOException {
+         try (ServerSocket serverSocket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
