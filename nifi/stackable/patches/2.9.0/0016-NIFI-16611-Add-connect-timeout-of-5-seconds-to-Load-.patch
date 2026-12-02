@@ -1,0 +1,34 @@
+From 014d475e29d987af714c93c04de3eb321be736cf Mon Sep 17 00:00:00 2001
+From: Jim Halfpenny <jim.halfpenny@stackable.tech>
+Date: Wed, 2 Dec 2026 10:58:51 +0000
+Subject: NIFI-16611 Add connect timeout of 5 seconds to Load Balancing Client
+ Sockets (#11948)
+
+Signed-off-by: David Handermann <exceptionfactory@apache.org>
+---
+ .../client/async/nio/NioAsyncLoadBalanceClient.java          | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/nifi-framework-bundle/nifi-framework/nifi-framework-core/src/main/java/org/apache/nifi/controller/queue/clustered/client/async/nio/NioAsyncLoadBalanceClient.java b/nifi-framework-bundle/nifi-framework/nifi-framework-core/src/main/java/org/apache/nifi/controller/queue/clustered/client/async/nio/NioAsyncLoadBalanceClient.java
+index 9248cc2d4c72b1bb375d2116b8e53db11728beb8..05cc0a5d34a3b19e323300680ce255089a7fbcb6 100644
+--- a/nifi-framework-bundle/nifi-framework/nifi-framework-core/src/main/java/org/apache/nifi/controller/queue/clustered/client/async/nio/NioAsyncLoadBalanceClient.java
++++ b/nifi-framework-bundle/nifi-framework/nifi-framework-core/src/main/java/org/apache/nifi/controller/queue/clustered/client/async/nio/NioAsyncLoadBalanceClient.java
+@@ -61,6 +61,7 @@ import javax.net.ssl.SSLEngine;
+ public class NioAsyncLoadBalanceClient implements AsyncLoadBalanceClient {
+     private static final Logger logger = LoggerFactory.getLogger(NioAsyncLoadBalanceClient.class);
+     private static final long PENALIZATION_MILLIS = TimeUnit.SECONDS.toMillis(1L);
++    private static final int CONNECT_TIMEOUT_MILLISECONDS = (int) TimeUnit.SECONDS.toMillis(5L);
+ 
+     private final NodeIdentifier nodeIdentifier;
+     private final SSLContext sslContext;
+@@ -497,7 +498,9 @@ public class NioAsyncLoadBalanceClient implements AsyncLoadBalanceClient {
+             final Socket socket = socketChannel.socket();
+             socket.setSoTimeout(timeoutMillis);
+ 
+-            socket.connect(new InetSocketAddress(nodeIdentifier.getLoadBalanceAddress(), nodeIdentifier.getLoadBalancePort()));
++            // Bound the connect: without a timeout, connecting to a peer that silently drops packets (e.g. the old address of a
++            // restarted node) blocks for the OS TCP connect timeout, stalling every other Client served by the same task thread
++            socket.connect(new InetSocketAddress(nodeIdentifier.getLoadBalanceAddress(), nodeIdentifier.getLoadBalancePort()), CONNECT_TIMEOUT_MILLISECONDS);
+             socket.setSoTimeout(timeoutMillis);
+ 
+             return socketChannel;
