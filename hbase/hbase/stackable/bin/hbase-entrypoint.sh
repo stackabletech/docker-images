@@ -5,7 +5,7 @@
 # Expects the following env vars:
 # - RUN_REGION_MOVER: if set to true, the region mover will be run before region server shutdown
 # - REGION_MOVER_OPTS: additional options for the region mover
-# - CONTAINERDEBUG_ENABLED: if set to false, containerdebug is not run in the background (default: true)
+# - CONTAINERDEBUG_ENABLED: if set to false (lower case), containerdebug is not run in the background (default: true)
 # - CONTAINERDEBUG_INTERVAL: the time between two containerdebug runs, e.g. 30m (default: 30m)
 #
 set -x
