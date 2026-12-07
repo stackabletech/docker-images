@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- hbase: `containerdebug` can be turned off with `CONTAINERDEBUG_ENABLED=false`, and its interval set with `CONTAINERDEBUG_INTERVAL` ([#1760]).
+
 ### Changed
 
 - nifi: Removed patch for [NIFI-15901](https://issues.apache.org/jira/browse/NIFI-15901) ([#1767]).
@@ -14,6 +18,7 @@ All notable changes to this project will be documented in this file.
 - hive: Backport [HIVE-29818](https://issues.apache.org/jira/browse/HIVE-29818) to cache proxy users in the Iceberg REST Catalog and prevent running out of memory, for `4.2.0` and `4.2.1` ([#1749]).
 
 [#1749]: https://github.com/stackabletech/docker-images/pull/1749
+[#1760]: https://github.com/stackabletech/docker-images/pull/1760
 [#1761]: https://github.com/stackabletech/docker-images/pull/1761
 [#1767]: https://github.com/stackabletech/docker-images/pull/1767
 
