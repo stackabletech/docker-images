@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file.
 
 - hbase: `containerdebug` can be turned off with `CONTAINERDEBUG_ENABLED=false`, and its interval set with `CONTAINERDEBUG_INTERVAL` ([#1760]).
 
+### Changed
+
+- nifi: Removed patch for [NIFI-15901](https://issues.apache.org/jira/browse/NIFI-15901) ([#1767]).
+
 ### Fixed
 
 - phoenix: Backport the upstream addendum to PHOENIX-5215, which stops the client jars from bundling the OpenTelemetry API, for `5.3.1` and `5.3.2` ([#1761]).
@@ -16,6 +20,7 @@ All notable changes to this project will be documented in this file.
 [#1749]: https://github.com/stackabletech/docker-images/pull/1749
 [#1760]: https://github.com/stackabletech/docker-images/pull/1760
 [#1761]: https://github.com/stackabletech/docker-images/pull/1761
+[#1767]: https://github.com/stackabletech/docker-images/pull/1767
 
 ## [26.11.0] - 2026-11-20
 
