@@ -11,6 +11,13 @@ All notable changes to this project will be documented in this file.
 ### Changed
 
 - nifi: Removed patch for [NIFI-15901](https://issues.apache.org/jira/browse/NIFI-15901) ([#1767]).
+- airflow, nifi: Install `git-core` instead of `git`, which drops Perl (62 `perl*` packages) and `git-core-doc`, neither of which git-sync needs ([#1771]).
+- opensearch-dashboards: Replace the Node.js runtime bundled with the release by the one the image is built with, so the image ships a single, up to date Node.js. The second Node.js in `/usr/local/bin`, the Node.js C headers, npm and the Node.js 14 fallback in `3.1.0` are gone ([#1771]).
+
+### Removed
+
+- hadoop, hive: Remove the jars of tools in `share/hadoop/tools/lib` that need YARN or MapReduce or that aren't supported (`hadoop-kafka`, which publishes the Hadoop metrics to a Kafka topic, and sls, gridmix, rumen, dynamometer, resourceestimator) and the dependencies only they pull in, among them `kafka-clients` and `junit` ([#1771]).
+- hbase: Remove `python-pip`, which isn't needed by the Phoenix command line tools ([#1771]).
 
 ### Fixed
 
@@ -21,6 +28,7 @@ All notable changes to this project will be documented in this file.
 [#1760]: https://github.com/stackabletech/docker-images/pull/1760
 [#1761]: https://github.com/stackabletech/docker-images/pull/1761
 [#1767]: https://github.com/stackabletech/docker-images/pull/1767
+[#1771]: https://github.com/stackabletech/docker-images/pull/1771
 
 ## [26.11.0] - 2026-11-20
 
