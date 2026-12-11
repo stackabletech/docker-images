@@ -242,10 +242,11 @@ COPY --chown=${STACKABLE_USER_UID}:0 nifi/licenses /licenses
 RUN <<EOF
 microdnf update
 
-# git: Required for git-sync
+# git-core: Required for git-sync. The git package additionally pulls in Perl (via perl-Git),
+# which is only needed for git subcommands we don't use, such as git svn and git send-email.
 # python-pip: Required to install Python packages, as they might be pulled in by custom Python processors
-microdnf install \
-  git \
+microdnf install --nodocs \
+  git-core \
   python-pip
 
 microdnf clean all
