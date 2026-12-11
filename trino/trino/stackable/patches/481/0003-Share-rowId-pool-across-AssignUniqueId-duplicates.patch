@@ -4,6 +4,8 @@ Date: Tue, 14 Jul 2026 17:38:50 +0530
 Subject: Share rowId pool across AssignUniqueId duplicates
 
 Back-port of https://github.com/trinodb/trino/pull/30334
+
+This fix is not needed after Trino 484.
 ---
  .../operator/AssignUniqueIdOperator.java      | 10 +++-
  .../io/trino/sql/query/TestIssue32078.java    | 57 +++++++++++++++++++

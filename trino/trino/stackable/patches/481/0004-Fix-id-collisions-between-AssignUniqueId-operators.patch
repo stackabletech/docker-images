@@ -8,6 +8,8 @@ in the same task and drew overlapping ids from separate pools, causing
 false MERGE_TARGET_ROW_MULTIPLE_MATCHES failures.
 
 Back-port of https://github.com/trinodb/trino/pull/30955
+
+This fix is not needed after Trino 484.
 ---
  .../operator/AssignUniqueIdOperator.java      |  11 +-
  .../sql/planner/LocalExecutionPlanner.java    |  22 ++-
