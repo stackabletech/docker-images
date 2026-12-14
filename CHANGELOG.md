@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - hbase: `containerdebug` can be turned off with `CONTAINERDEBUG_ENABLED=false`, and its interval set with `CONTAINERDEBUG_INTERVAL` ([#1760]).
+- trino: Backport fixes for [#30639](https://github.com/trinodb/trino/issues/30639) to fix row id collisions between AssignUniqueId operators ([#1768]).
 
 ### Changed
 
@@ -28,6 +29,7 @@ All notable changes to this project will be documented in this file.
 [#1760]: https://github.com/stackabletech/docker-images/pull/1760
 [#1761]: https://github.com/stackabletech/docker-images/pull/1761
 [#1767]: https://github.com/stackabletech/docker-images/pull/1767
+[#1768]: https://github.com/stackabletech/docker-images/pull/1768
 [#1771]: https://github.com/stackabletech/docker-images/pull/1771
 
 ## [26.11.0] - 2026-11-20
