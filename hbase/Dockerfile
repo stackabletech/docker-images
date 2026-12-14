@@ -122,7 +122,6 @@ microdnf update
 microdnf install \
   gzip \
   python \
-  python-pip \
   tar \
   zip
 

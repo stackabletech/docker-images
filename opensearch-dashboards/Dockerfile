@@ -176,6 +176,16 @@ yarn osd bootstrap
 yarn build-platform --release
 mkdir /stackable/opensearch-dashboards
 tar -xzf "target/opensearch-dashboards-${PRODUCT_VERSION}-linux-${ARCH}.tar.gz" -C /stackable/opensearch-dashboards --strip-components=1
+
+# The release bundles the Node.js version that OpenSearch Dashboards pins upstream (older releases
+# also bundle a Node.js 14 fallback for systems with an old glibc). bin/use_node prefers the bundled
+# runtime over any other, so replace it with the Node.js we build with and keep up to date. That leaves
+# exactly one Node.js runtime in the image. Only the binary and its license are kept: the C headers
+# are only needed to compile native addons, and npm isn't needed at runtime.
+rm -rf /stackable/opensearch-dashboards/node
+mkdir -p /stackable/opensearch-dashboards/node/bin
+cp /usr/local/bin/node /stackable/opensearch-dashboards/node/bin/node
+cp /usr/local/LICENSE /stackable/opensearch-dashboards/node/LICENSE
 EOF
 
 RUN <<EOF
@@ -304,11 +314,6 @@ COPY \
     --from=opensearch-dashboards-builder \
     /stackable/bom.json \
     /stackable/opensearch-dashboards-${PRODUCT_VERSION}-stackable${RELEASE_VERSION}.cdx.json
-COPY \
-    --chown=${STACKABLE_USER_UID}:0 \
-    --from=opensearch-dashboards-builder \
-    /usr/local/bin/node \
-    /usr/local/bin/node
 COPY --chown=${STACKABLE_USER_UID}:0 opensearch-dashboards/licenses /licenses
 
 RUN <<EOF

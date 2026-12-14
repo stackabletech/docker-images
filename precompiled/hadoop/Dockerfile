@@ -121,6 +121,25 @@ rm -rf /stackable/hadoop/share/hadoop/tools/lib/hadoop-yarn-server*.jar
 find /stackable/hadoop -name 'hadoop-minicluster-*.jar' -type f -delete
 find /stackable/hadoop -name 'hadoop-client-minicluster-*.jar' -type f -delete
 find /stackable/hadoop -name 'hadoop-*tests.jar' -type f -delete
+
+# Remove tools we don't support, together with the dependencies only they pull in. These jars aren't
+# on any classpath by default, but vulnerability scanners still report them.
+#  - hadoop-kafka only provides KafkaSink, a metrics2 sink that publishes the daemons' own metrics to a
+#    Kafka topic. The operators expose metrics through the Prometheus sink in hadoop-common instead.
+#    kafka-clients, lz4-java and zstd-jni are only there because of hadoop-kafka.
+#  - sls, gridmix, rumen, dynamometer and resourceestimator need YARN or MapReduce, which we don't
+#    ship. junit and hamcrest-core come from hadoop-dynamometer-infra, ojalgo from resourceestimator.
+rm -rf /stackable/hadoop/share/hadoop/tools/dynamometer
+rm -rf /stackable/hadoop/share/hadoop/tools/resourceestimator
+rm -rf /stackable/hadoop/share/hadoop/tools/sls
+rm -f /stackable/hadoop/libexec/shellprofile.d/hadoop-gridmix.sh
+rm -f /stackable/hadoop/libexec/shellprofile.d/hadoop-kafka.sh
+rm -f /stackable/hadoop/libexec/shellprofile.d/hadoop-rumen.sh
+for jar in hadoop-kafka kafka-clients lz4-java zstd-jni \
+    hadoop-sls hadoop-gridmix hadoop-rumen hadoop-dynamometer-blockgen hadoop-dynamometer-infra \
+    hadoop-dynamometer-workload hadoop-resourceestimator ojalgo junit hamcrest-core; do
+  rm -f /stackable/hadoop/share/hadoop/tools/lib/${jar}-[0-9]*.jar
+done
 rm -rf /stackable/.m2
 
 # Set correct groups; make sure only required artifacts for the final image are located in /stackable

@@ -321,13 +321,14 @@ COPY --from=uv-image --chown=${STACKABLE_USER_UID}:0 /uv /uvx /bin/
 RUN <<EOF
 microdnf update
 
-# git: Needed for the gitsync functionality
+# git-core: Needed for the gitsync functionality. The git package additionally pulls in Perl
+# (via perl-Git), which is only needed for git subcommands we don't use, such as git svn and git send-email.
 # openldap: Needed for authentication of clients against LDAP servers
 # openssh-clients: We need the openssh libs for the gitsync functionality (the clone target could be e.g. git@github.com:org/repo.git)
-microdnf install \
+microdnf install --nodocs \
   ca-certificates \
   cyrus-sasl \
-  git \
+  git-core \
   libpq \
   openldap \
   openldap-clients \
