@@ -105,7 +105,7 @@ microdnf update
 # tar is required for `kubectl cp` which can be used to copy the log files
 # or profiler flamegraph from the Pod
 # It is already installed in the base image but leaving here for documentation purposes
-microdnf install \
+microdnf install --nodocs \
   fuse \
   fuse-libs \
   tar

@@ -146,15 +146,22 @@ mv /build/fuse_dfs_wrapper /stackable/hadoop/bin
 #  - mapreduce/yarn binaries that were built as cross-project dependencies
 #  - minicluster (only used for testing) and test .jars
 #  - json-io: this is a transitive dependency pulled in by cedarsoft/java-utils/json-io and is excluded in 3.4.0. See CVE-2023-34610.
+#  - jdiff: API compatibility reports from the documentation build
+#  - static libraries: only needed to link programs against the native libraries, the JVM loads the shared ones
 rm -rf /stackable/hadoop/share/hadoop/common/sources/
 rm -rf /stackable/hadoop/share/hadoop/hdfs/sources/
 rm -rf /stackable/hadoop/share/hadoop/tools/sources/
+rm -rf /stackable/hadoop/share/hadoop/common/jdiff/
+rm -rf /stackable/hadoop/share/hadoop/hdfs/jdiff/
+rm -f /stackable/hadoop/lib/native/*.a
 rm -rf /stackable/hadoop/share/hadoop/tools/lib/json-io-*.jar
 rm -rf /stackable/hadoop/share/hadoop/tools/lib/hadoop-mapreduce-client-*.jar
 rm -rf /stackable/hadoop/share/hadoop/tools/lib/hadoop-yarn-server*.jar
-find /stackable/hadoop -name 'hadoop-minicluster-*.jar' -type f -delete
-find /stackable/hadoop -name 'hadoop-client-minicluster-*.jar' -type f -delete
-find /stackable/hadoop -name 'hadoop-*tests.jar' -type f -delete
+# /stackable/hadoop is a symlink. find doesn't descend into a symlink given as the start path,
+# so the trailing slash is required.
+find /stackable/hadoop/ -name 'hadoop-minicluster-*.jar' -type f -delete
+find /stackable/hadoop/ -name 'hadoop-client-minicluster-*.jar' -type f -delete
+find /stackable/hadoop/ -name 'hadoop-*tests.jar' -type f -delete
 
 # Remove tools we don't support, together with the dependencies only they pull in. These jars aren't
 # on any classpath by default, but vulnerability scanners still report them.

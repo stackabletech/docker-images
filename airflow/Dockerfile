@@ -263,9 +263,11 @@ else
     .
 end)' /tmp/sbom.json > /stackable/app/airflow-${PRODUCT_VERSION}.cdx.json
 
-# Clean up build artifacts and temporary files to reduce image size
+# Clean up build artifacts and temporary files to reduce image size.
+# patchable and the npm/Yarn mirror configuration come from stackable-devel and are only needed for the build.
 cd /stackable
 rm -rf ./src
+rm -f ./patchable ./.npmrc ./.yarnrc ./.yarnrc.yml
 EOF
 
 RUN <<EOF
@@ -314,8 +316,6 @@ COPY --from=statsd_exporter-builder --chown=${STACKABLE_USER_UID}:0 /statsd_expo
 COPY --from=gitsync-image --chown=${STACKABLE_USER_UID}:0 /git-sync ${HOME}/git-sync
 
 COPY airflow/licenses /licenses
-
-COPY --from=uv-image --chown=${STACKABLE_USER_UID}:0 /uv /uvx /bin/
 
 # Update image and install needed packages
 RUN <<EOF
