@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 - nifi: Removed patch for [NIFI-15901](https://issues.apache.org/jira/browse/NIFI-15901) ([#1767]).
 - airflow, nifi: Install `git-core` instead of `git`, which drops Perl (62 `perl*` packages) and `git-core-doc`, neither of which git-sync needs ([#1771]).
 - opensearch-dashboards: Replace the Node.js runtime bundled with the release by the one the image is built with, so the image ships a single, up to date Node.js. The second Node.js in `/usr/local/bin`, the Node.js C headers, npm and the Node.js 14 fallback in `3.1.0` are gone ([#1771]).
+- ci: Bump `stackabletech/actions` to `v0.19.0`. The attested SBOMs are now finalized with mergebom: the CycloneDX SBOM is CycloneDX 1.7 instead of 1.5, and the SPDX SBOM no longer lists Stackable as supplier of third-party packages ([#1775]).
 
 ### Removed
 
@@ -31,6 +32,7 @@ All notable changes to this project will be documented in this file.
 [#1767]: https://github.com/stackabletech/docker-images/pull/1767
 [#1768]: https://github.com/stackabletech/docker-images/pull/1768
 [#1771]: https://github.com/stackabletech/docker-images/pull/1771
+[#1775]: https://github.com/stackabletech/docker-images/pull/1775
 
 ## [26.11.0] - 2026-11-20
 
