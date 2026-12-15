@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - airflow, nifi: Install `git-core` instead of `git`, which drops Perl (62 `perl*` packages) and `git-core-doc`, neither of which git-sync needs ([#1771]).
 - opensearch-dashboards: Replace the Node.js runtime bundled with the release by the one the image is built with, so the image ships a single, up to date Node.js. The second Node.js in `/usr/local/bin`, the Node.js C headers, npm and the Node.js 14 fallback in `3.1.0` are gone ([#1771]).
 - all: Install the packages in the final images without their documentation. This affects stackable-base, and with it every image, and the packages installed by hadoop, hbase, kafka, opa, superset, trino and trino-cli ([#1774]).
+- ci: Bump `stackabletech/actions` to `v0.19.0`. The attested SBOMs are now finalized with mergebom: the CycloneDX SBOM is CycloneDX 1.7 instead of 1.5, and the SPDX SBOM no longer lists Stackable as supplier of third-party packages ([#1775]).
 - trino: Install `openssl` explicitly. The worker preStop hook of the trino-operator needs it to sign the graceful shutdown request; it was only present because `pam` pulled it in ([#1777]).
 
 ### Removed
@@ -40,6 +41,7 @@ All notable changes to this project will be documented in this file.
 [#1768]: https://github.com/stackabletech/docker-images/pull/1768
 [#1771]: https://github.com/stackabletech/docker-images/pull/1771
 [#1774]: https://github.com/stackabletech/docker-images/pull/1774
+[#1775]: https://github.com/stackabletech/docker-images/pull/1775
 [#1777]: https://github.com/stackabletech/docker-images/pull/1777
 [#1781]: https://github.com/stackabletech/docker-images/pull/1781
 
