@@ -6,11 +6,16 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- airflow: Bump `apache-airflow-providers-cncf-kubernetes` to `10.18.0` for `3.2.2`. This version includes a fix for
+  scheduler crashloops when using KubernetesExecutor ([#1772]).
+  Backport of [#1709].
 - superset: Fix the broken 4.1.4 build by pinning the d3-selection package to 3.0.0 ([#1736]).
 - spark: Propagate the entrypoint's exit code so failed applications are no longer reported as successful ([#1595]).
 
 [#1595]: https://github.com/stackabletech/docker-images/pull/1595
+[#1709]: https://github.com/stackabletech/docker-images/pull/1709
 [#1736]: https://github.com/stackabletech/docker-images/pull/1736
+[#1772]: https://github.com/stackabletech/docker-images/pull/1772
 
 ## [26.7.0] - 2026-07-21
 
