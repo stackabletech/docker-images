@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 - nifi: Removed patch for [NIFI-15901](https://issues.apache.org/jira/browse/NIFI-15901) ([#1767]).
 - airflow, nifi: Install `git-core` instead of `git`, which drops Perl (62 `perl*` packages) and `git-core-doc`, neither of which git-sync needs ([#1771]).
 - opensearch-dashboards: Replace the Node.js runtime bundled with the release by the one the image is built with, so the image ships a single, up to date Node.js. The second Node.js in `/usr/local/bin`, the Node.js C headers, npm and the Node.js 14 fallback in `3.1.0` are gone ([#1771]).
+- trino: Install `openssl` explicitly. The worker preStop hook of the trino-operator needs it to sign the graceful shutdown request; it was only present because `pam` pulled it in ([#1777]).
 
 ### Removed
 
@@ -31,6 +32,7 @@ All notable changes to this project will be documented in this file.
 [#1767]: https://github.com/stackabletech/docker-images/pull/1767
 [#1768]: https://github.com/stackabletech/docker-images/pull/1768
 [#1771]: https://github.com/stackabletech/docker-images/pull/1771
+[#1777]: https://github.com/stackabletech/docker-images/pull/1777
 
 ## [26.11.0] - 2026-11-20
 
