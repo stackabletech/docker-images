@@ -14,15 +14,20 @@ All notable changes to this project will be documented in this file.
 - nifi: Removed patch for [NIFI-15901](https://issues.apache.org/jira/browse/NIFI-15901) ([#1767]).
 - airflow, nifi: Install `git-core` instead of `git`, which drops Perl (62 `perl*` packages) and `git-core-doc`, neither of which git-sync needs ([#1771]).
 - opensearch-dashboards: Replace the Node.js runtime bundled with the release by the one the image is built with, so the image ships a single, up to date Node.js. The second Node.js in `/usr/local/bin`, the Node.js C headers, npm and the Node.js 14 fallback in `3.1.0` are gone ([#1771]).
+- all: Install the packages in the final images without their documentation. This affects stackable-base, and with it every image, and the packages installed by hadoop, hbase, kafka, opa, superset, trino and trino-cli ([#1774]).
 - trino: Install `openssl` explicitly. The worker preStop hook of the trino-operator needs it to sign the graceful shutdown request; it was only present because `pam` pulled it in ([#1777]).
 
 ### Removed
 
 - hadoop, hive: Remove the jars of tools in `share/hadoop/tools/lib` that need YARN or MapReduce or that aren't supported (`hadoop-kafka`, which publishes the Hadoop metrics to a Kafka topic, and sls, gridmix, rumen, dynamometer, resourceestimator) and the dependencies only they pull in, among them `kafka-clients` and `junit` ([#1771]).
 - hbase: Remove `python-pip`, which isn't needed by the Phoenix command line tools ([#1771]).
+- hadoop, hive: Remove the static native libraries (`lib/native/*.a`) and the jdiff API compatibility reports, neither of which is used at runtime ([#1774]).
+- airflow: Remove the second copy of `uv` and `uvx` in `/bin`. Airflow uses the one in its virtual environment, which stays ([#1774]).
+- airflow, superset: Remove the `patchable` binary and the npm and Yarn mirror configuration, which are only needed for the build ([#1774]).
 
 ### Fixed
 
+- hadoop, hive: Remove the `*-tests.jar` files as intended. The cleanup didn't delete anything, because `find` doesn't descend into the `/stackable/hadoop` symlink ([#1774]).
 - phoenix: Backport the upstream addendum to PHOENIX-5215, which stops the client jars from bundling the OpenTelemetry API, for `5.3.1` and `5.3.2` ([#1761]).
 - hive: Backport [HIVE-29818](https://issues.apache.org/jira/browse/HIVE-29818) to cache proxy users in the Iceberg REST Catalog and prevent running out of memory, for `4.2.0` and `4.2.1` ([#1749]).
 
@@ -32,6 +37,7 @@ All notable changes to this project will be documented in this file.
 [#1767]: https://github.com/stackabletech/docker-images/pull/1767
 [#1768]: https://github.com/stackabletech/docker-images/pull/1768
 [#1771]: https://github.com/stackabletech/docker-images/pull/1771
+[#1774]: https://github.com/stackabletech/docker-images/pull/1774
 [#1777]: https://github.com/stackabletech/docker-images/pull/1777
 
 ## [26.7.1] - 2026-12-16

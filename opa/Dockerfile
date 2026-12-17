@@ -136,7 +136,7 @@ COPY --from=multilog-builder --chown=${STACKABLE_USER_UID}:0 /daemontools/admin/
 RUN <<EOF
 microdnf update
 # jq: Required for filtering logs
-microdnf install \
+microdnf install --nodocs \
   jq
 microdnf clean all
 rm -rf /var/cache/yum

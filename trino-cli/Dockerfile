@@ -16,7 +16,7 @@ LABEL name="Trino CLI" \
       description="This image can be used to interact with Stackable Trino deployments."
 
 RUN microdnf update && \
-    microdnf install \
+    microdnf install --nodocs \
     gzip \
     tar \
     zip && \

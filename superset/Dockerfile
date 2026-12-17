@@ -263,9 +263,11 @@ else
     .
 end)' /tmp/sbom.json > /stackable/app/superset-${PRODUCT_VERSION}.cdx.json
 
-# Clean up build artifacts and temporary files to reduce image size
+# Clean up build artifacts and temporary files to reduce image size.
+# patchable and the npm/Yarn mirror configuration come from stackable-devel and are only needed for the build.
 cd /stackable
 rm -rf ./src
+rm -f ./patchable ./.npmrc ./.yarnrc ./.yarnrc.yml
 
 chmod --recursive g=u /stackable
 EOF
@@ -303,7 +305,7 @@ COPY --from=statsd_exporter-builder --chown=${STACKABLE_USER_UID}:0 /statsd_expo
 
 RUN <<EOF
 microdnf update
-microdnf install \
+microdnf install --nodocs \
   cyrus-sasl \
   openldap \
   openldap-clients \

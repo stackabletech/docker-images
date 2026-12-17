@@ -22,8 +22,7 @@ LABEL \
 RUN <<EOF
 microdnf update
 # libstdc++ required by snappy and duckdb, see https://github.com/trinodb/trino/pull/25143
-# openssl is required by the worker preStop hook of the trino-operator
-microdnf install \
+microdnf install --nodocs \
     gzip \
     httpd-tools \
     openssl \

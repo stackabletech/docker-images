@@ -119,7 +119,7 @@ microdnf update
 
 # The tar and python packages are required by the Phoenix command line.
 # We add zip and gzip because tar without compression is seldom useful.
-microdnf install \
+microdnf install --nodocs \
   gzip \
   python \
   tar \
