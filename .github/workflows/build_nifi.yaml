@@ -85,8 +85,7 @@ jobs:
     needs: [defaults]
     uses: $/.github/workflows/reusable_build_image.yaml
     secrets:
-      harbor-robot-secret: ${{ secrets.HARBOR_ROBOT_SDP_GITHUB_ACTION_BUILD_SECRET }}
-      quay-robot-secret: ${{ secrets.QUAY_ROBOT_SDP_GITHUB_ACTION_BUILD_SECRET }}
+      harbor-robot-secret: ${{ secrets.HARBOR_ROBOT_STACKABLE_GITHUB_ACTION_BUILD_SECRET }}
       slack-token: ${{ secrets.SLACK_CONTAINER_IMAGE_TOKEN }}
     permissions:
       id-token: write
@@ -96,7 +95,8 @@ jobs:
       # Syntax for case(): predicate, value if predicate is true, (more predicate+value pairs), default value
       # See https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#case
       sdp-version: ${{ case(github.ref_type == 'tag', github.ref_name, '0.0.0-dev') }}
-      registry-namespace: sdp
+      registry-namespace: stackable
+      publish-to-quay: false
       publish: ${{ fromJson(needs.defaults.outputs.publish) }}
       floating-tag: ${{ fromJson(needs.defaults.outputs.floating-tag) }}
       # Since building Vector from source, this build runs out of disk space.

@@ -1,5 +1,5 @@
 [metadata.registries]
-"oci.stackable.tech" = { namespace = "sdp" }
+"oci.stackable.tech" = { namespace = "stackable" }
 
 [versions."2.12.0".local-images]
 # Java 25 unmounts virtual threads that block on or inside a monitor (JEP 491), which avoids the
