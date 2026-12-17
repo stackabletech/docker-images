@@ -25,6 +25,7 @@ microdnf update
 microdnf install --nodocs \
     gzip \
     httpd-tools \
+    openssl \
     python \
     tar \
     libstdc++ \

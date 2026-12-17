@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - airflow, nifi: Install `git-core` instead of `git`, which drops Perl (62 `perl*` packages) and `git-core-doc`, neither of which git-sync needs ([#1771]).
 - opensearch-dashboards: Replace the Node.js runtime bundled with the release by the one the image is built with, so the image ships a single, up to date Node.js. The second Node.js in `/usr/local/bin`, the Node.js C headers, npm and the Node.js 14 fallback in `3.1.0` are gone ([#1771]).
 - all: Install the packages in the final images without their documentation. This affects stackable-base, and with it every image, and the packages installed by hadoop, hbase, kafka, opa, superset, trino and trino-cli ([#1774]).
+- trino: Install `openssl` explicitly. The worker preStop hook of the trino-operator needs it to sign the graceful shutdown request; it was only present because `pam` pulled it in ([#1777]).
 
 ### Removed
 
@@ -37,6 +38,20 @@ All notable changes to this project will be documented in this file.
 [#1768]: https://github.com/stackabletech/docker-images/pull/1768
 [#1771]: https://github.com/stackabletech/docker-images/pull/1771
 [#1774]: https://github.com/stackabletech/docker-images/pull/1774
+[#1777]: https://github.com/stackabletech/docker-images/pull/1777
+
+## [26.7.1] - 2026-12-16
+
+### Fixed
+
+- airflow: Bump `apache-airflow-providers-cncf-kubernetes` to `10.18.0` for `3.2.2`. This version includes a fix for
+  scheduler crashloops when using KubernetesExecutor ([#1772]).
+  Backport of [#1709].
+- superset: Fix the broken 4.1.4 build by pinning the d3-selection package to 3.0.0 ([#1736]).
+- spark: Propagate the entrypoint's exit code so failed applications are no longer reported as successful ([#1595]).
+
+[#1736]: https://github.com/stackabletech/docker-images/pull/1736
+[#1772]: https://github.com/stackabletech/docker-images/pull/1772
 
 ## [26.11.0] - 2026-11-20
 
