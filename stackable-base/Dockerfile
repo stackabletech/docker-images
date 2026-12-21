@@ -98,7 +98,7 @@ microdnf update
 # Added 2024-03: We checked and it has seen eight vulnerabilities since 2001, mostly minor and it's not in executable path so we decided to accept the risk
 # https://nvd.nist.gov/vuln/search/results?adv_search=true&isCpeNameSearch=true&query=cpe%3A2.3%3Aa%3Agnu%3Atar%3A-%3A*%3A*%3A*%3A*%3A*%3A*%3A*
 # cpe:2.3:a:gnu:tar:-:*:*:*:*:*:*:*
-microdnf install \
+microdnf install --nodocs \
   findutils \
   iputils \
   less \
@@ -109,7 +109,7 @@ microdnf install \
 ### Add Stackable user and group
 ###
 # Added only temporarily to create the user and group, removed again below
-microdnf install shadow-utils
+microdnf install --nodocs shadow-utils
 groupadd --gid ${STACKABLE_USER_GID} --system ${STACKABLE_USER_NAME}
 
 # The --no-log-init is required to work around a bug/problem in Go/Docker when very large UIDs are used

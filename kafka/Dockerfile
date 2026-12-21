@@ -96,7 +96,7 @@ WORKDIR /stackable
 RUN <<EOF
 microdnf update
 # cyrus-sasl-gssapi: needed by kcat for kerberos
-microdnf install \
+microdnf install --nodocs \
   cyrus-sasl-gssapi
 
 microdnf clean all
