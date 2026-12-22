@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 - opensearch-dashboards: Replace the Node.js runtime bundled with the release by the one the image is built with, so the image ships a single, up to date Node.js. The second Node.js in `/usr/local/bin`, the Node.js C headers, npm and the Node.js 14 fallback in `3.1.0` are gone ([#1771]).
 - all: Install the packages in the final images without their documentation. This affects stackable-base, and with it every image, and the packages installed by hadoop, hbase, kafka, opa, superset, trino and trino-cli ([#1774]).
 - trino: Install `openssl` explicitly. The worker preStop hook of the trino-operator needs it to sign the graceful shutdown request; it was only present because `pam` pulled it in ([#1777]).
+- airflow, superset: Declare Apache-2.0 as the licence of the OPA plugins (`opa-auth-manager`, `opa-authorizer`), so their package metadata and the SBOM name it ([#1779]).
 
 ### Removed
 
@@ -39,6 +40,7 @@ All notable changes to this project will be documented in this file.
 [#1771]: https://github.com/stackabletech/docker-images/pull/1771
 [#1774]: https://github.com/stackabletech/docker-images/pull/1774
 [#1777]: https://github.com/stackabletech/docker-images/pull/1777
+[#1779]: https://github.com/stackabletech/docker-images/pull/1779
 
 ## [26.7.1] - 2026-12-16
 
