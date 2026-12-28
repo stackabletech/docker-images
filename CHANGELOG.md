@@ -30,8 +30,8 @@ All notable changes to this project will be documented in this file.
 - hadoop, hive: Remove the `*-tests.jar` files as intended. The cleanup didn't delete anything, because `find` doesn't descend into the `/stackable/hadoop` symlink ([#1774]).
 - phoenix: Backport the upstream addendum to PHOENIX-5215, which stops the client jars from bundling the OpenTelemetry API, for `5.3.1` and `5.3.2` ([#1761]).
 - hive: Backport [HIVE-29818](https://issues.apache.org/jira/browse/HIVE-29818) to cache proxy users in the Iceberg REST Catalog and prevent running out of memory, for `4.2.0` and `4.2.1` ([#1749]).
-- nifi: Backport [NIFI-16417](https://issues.apache.org/jira/browse/NIFI-16417) to fix CVE-2026-107163, which let any authenticated user act as another user, for `2.6.0`, `2.9.0` and `2.12.0` ([#XXXX]).
-- nifi: Backport [NIFI-15875](https://issues.apache.org/jira/browse/NIFI-15875) to fix CVE-2026-44911, missing authorization checks when verifying a component configuration, for `2.6.0` and `2.9.0` ([#XXXX]).
+- nifi: Backport [NIFI-16417](https://issues.apache.org/jira/browse/NIFI-16417) to fix CVE-2026-107163, which let any authenticated user act as another user, for `2.6.0`, `2.9.0` and `2.12.0` ([#1781]).
+- nifi: Backport [NIFI-15875](https://issues.apache.org/jira/browse/NIFI-15875) to fix CVE-2026-44911, missing authorization checks when verifying a component configuration, for `2.6.0` and `2.9.0` ([#1781]).
 
 [#1749]: https://github.com/stackabletech/docker-images/pull/1749
 [#1760]: https://github.com/stackabletech/docker-images/pull/1760
@@ -41,6 +41,7 @@ All notable changes to this project will be documented in this file.
 [#1771]: https://github.com/stackabletech/docker-images/pull/1771
 [#1774]: https://github.com/stackabletech/docker-images/pull/1774
 [#1777]: https://github.com/stackabletech/docker-images/pull/1777
+[#1781]: https://github.com/stackabletech/docker-images/pull/1781
 
 ## [26.7.1] - 2026-12-16
 
