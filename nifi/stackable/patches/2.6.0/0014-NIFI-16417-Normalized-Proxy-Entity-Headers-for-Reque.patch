@@ -1,0 +1,640 @@
+From 182420d3f5c23fd18a269a1358e75589dd0b33ca Mon Sep 17 00:00:00 2001
+From: David Handermann <exceptionfactory@apache.org>
+Date: Tue, 6 Oct 2026 16:06:20 -0500
+Subject: NIFI-16417 Normalized Proxy Entity Headers for Request Replication
+ (#11765)
+
+- Add validation for single instance of Proxy Entity and Cookie headers regardless of casing
+---
+ .../ThreadPoolRequestReplicator.java          |  55 ++++------
+ .../client/StandardHttpReplicationClient.java |   5 +
+ .../TestThreadPoolRequestReplicator.java      |  37 +++++++
+ .../TestStandardHttpReplicationClient.java    |  27 +++++
+ .../nifi/web/api/ApplicationResource.java     |  10 +-
+ .../nifi/web/api/TestApplicationResource.java |  44 ++++++++
+ .../x509/X509AuthenticationFilter.java        |  18 +++
+ .../x509/X509AuthenticationFilterTest.java    | 103 ++++++++++++++++++
+ .../x509/X509IdentityProvider.java            |  16 +++
+ .../x509/X509IdentityProviderTest.java        |  99 +++++++++++++++++
+ 10 files changed, 378 insertions(+), 36 deletions(-)
+ create mode 100644 nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-security/src/test/java/org/apache/nifi/web/security/x509/X509AuthenticationFilterTest.java
+ create mode 100644 nifi-registry/nifi-registry-core/nifi-registry-web-api/src/test/java/org/apache/nifi/registry/web/security/authentication/x509/X509IdentityProviderTest.java
+
+diff --git a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/main/java/org/apache/nifi/cluster/coordination/http/replication/ThreadPoolRequestReplicator.java b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/main/java/org/apache/nifi/cluster/coordination/http/replication/ThreadPoolRequestReplicator.java
+index 881188b9f25f9164668f88b97746c362132db0f5..c80b565714d867099120e7d1d2ad4a7efc1730c4 100644
+--- a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/main/java/org/apache/nifi/cluster/coordination/http/replication/ThreadPoolRequestReplicator.java
++++ b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/main/java/org/apache/nifi/cluster/coordination/http/replication/ThreadPoolRequestReplicator.java
+@@ -72,7 +72,6 @@ import java.util.List;
+ import java.util.LongSummaryStatistics;
+ import java.util.Map;
+ import java.util.Objects;
+-import java.util.Optional;
+ import java.util.Set;
+ import java.util.UUID;
+ import java.util.concurrent.ConcurrentHashMap;
+@@ -244,6 +243,10 @@ public class ThreadPoolRequestReplicator implements RequestReplicator, Closeable
+             throw new AccessDeniedException("Unknown user");
+         }
+ 
++        // Remove existing values regardless of letter case so that the framework value is the only one present
++        removeHeader(headers, ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN);
++        removeHeader(headers, ProxiedEntitiesUtils.PROXY_ENTITY_GROUPS);
++
+         // Add the user as a proxied entity so that when the receiving NiFi receives the request,
+         // it knows that we are acting as a proxy on behalf of the current user.
+         final String proxiedEntitiesChain = ProxiedEntitiesUtils.buildProxiedEntitiesChainString(user);
+@@ -538,15 +541,20 @@ public class ThreadPoolRequestReplicator implements RequestReplicator, Closeable
+ 
+                         try {
+                             final Map<String, String> cancelLockHeaders = new HashMap<>(headers);
+-                            cancelLockHeaders.put(RequestReplicationHeader.CANCEL_TRANSACTION.getHeader(), "true");
++                            removeHeader(cancelLockHeaders, RequestReplicationHeader.CANCEL_TRANSACTION.getHeader());
++                            cancelLockHeaders.put(RequestReplicationHeader.CANCEL_TRANSACTION.getHeader(), Boolean.TRUE.toString());
+                             final Thread cancelLockThread = new Thread(() -> {
+-                                logger.debug("Found {} dissenting nodes for {} {}; canceling claim request", dissentingCount, method, uri.getPath());
++                                try {
++                                    logger.debug("Found {} dissenting nodes for {} {}; canceling claim request", dissentingCount, method, uri.getPath());
+ 
+-                                final PreparedRequest request = httpClient.prepareRequest(method, cancelLockHeaders, entity);
+-                                final Function<NodeIdentifier, NodeHttpRequest> requestFactory =
+-                                    nodeId -> new NodeHttpRequest(request, nodeId, createURI(uri, nodeId), null, clusterResponse);
++                                    final PreparedRequest request = httpClient.prepareRequest(method, cancelLockHeaders, entity);
++                                    final Function<NodeIdentifier, NodeHttpRequest> requestFactory =
++                                        nodeId -> new NodeHttpRequest(request, nodeId, createURI(uri, nodeId), null, clusterResponse);
+ 
+-                                submitAsyncRequest(nodeIds, requestFactory);
++                                    submitAsyncRequest(nodeIds, requestFactory);
++                                } catch (final Exception e) {
++                                    logger.error("Failed to cancel transaction for {} {}", method, uri.getPath(), e);
++                                }
+                             });
+                             cancelLockThread.setName("Cancel Flow Locks");
+                             cancelLockThread.start();
+@@ -886,11 +894,11 @@ public class ThreadPoolRequestReplicator implements RequestReplicator, Closeable
+     }
+ 
+     private void removeCookie(final Map<String, String> headers, final String cookieName) {
+-        final Optional<String> cookieHeaderNameFound = findHeaderName(headers, COOKIE_HEADER);
+-
+-        if (cookieHeaderNameFound.isPresent()) {
+-            final String cookieHeaderName = cookieHeaderNameFound.get();
++        final List<String> cookieHeaderNames = headers.keySet().stream()
++                .filter(COOKIE_HEADER::equalsIgnoreCase)
++                .toList();
+ 
++        for (final String cookieHeaderName : cookieHeaderNames) {
+             final String rawCookies = headers.get(cookieHeaderName);
+             final String[] rawCookieParts = rawCookies.split(";");
+             final Set<String> filteredCookieParts = Stream.of(rawCookieParts).map(String::trim).filter(cookie -> !cookie.startsWith(cookieName + "=")).collect(Collectors.toSet());
+@@ -905,29 +913,6 @@ public class ThreadPoolRequestReplicator implements RequestReplicator, Closeable
+     }
+ 
+     private void removeHeader(final Map<String, String> headers, final String headerNameSearch) {
+-        final Optional<String> headerNameFound = findHeaderName(headers, headerNameSearch);
+-        headerNameFound.ifPresent(headers::remove);
+-    }
+-
+-    /**
+-     * Find HTTP Header name in map regardless of case since HTTP/1.1 capitalizes headers but HTTP/2 returns lowercased headers
+-     *
+-     * @param headers Map of header name to value
+-     * @param headerName Header name to be found
+-     * @return Optional match with header name from map of headers
+-     */
+-    private Optional<String> findHeaderName(final Map<String, String> headers, final String headerName) {
+-        final Optional<String> headerNameFound;
+-
+-        if (headerName == null || headerName.isBlank()) {
+-            headerNameFound = Optional.empty();
+-        } else {
+-            headerNameFound = headers.keySet()
+-                    .stream()
+-                    .filter(headerName::equalsIgnoreCase)
+-                    .findFirst();
+-        }
+-
+-        return headerNameFound;
++        headers.keySet().removeIf(headerNameSearch::equalsIgnoreCase);
+     }
+ }
+diff --git a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/main/java/org/apache/nifi/cluster/coordination/http/replication/client/StandardHttpReplicationClient.java b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/main/java/org/apache/nifi/cluster/coordination/http/replication/client/StandardHttpReplicationClient.java
+index 094b057a939c053dda31488ec5c9592069497f2a..7e9a8815fd2d463a2ea22aacf7af65413ab77b11 100644
+--- a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/main/java/org/apache/nifi/cluster/coordination/http/replication/client/StandardHttpReplicationClient.java
++++ b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/main/java/org/apache/nifi/cluster/coordination/http/replication/client/StandardHttpReplicationClient.java
+@@ -162,6 +162,11 @@ public class StandardHttpReplicationClient implements HttpReplicationClient {
+             }
+ 
+             final String headerValue = header.getValue();
++            final String preparedHeaderValue = preparedHeaders.get(headerName);
++            if (preparedHeaders.containsKey(headerName) && !Objects.equals(preparedHeaderValue, headerValue)) {
++                throw new IllegalArgumentException("Conflicting values for HTTP header [%s]".formatted(headerName));
++            }
++
+             preparedHeaders.put(headerName, headerValue);
+         }
+ 
+diff --git a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/test/java/org/apache/nifi/cluster/coordination/http/replication/TestThreadPoolRequestReplicator.java b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/test/java/org/apache/nifi/cluster/coordination/http/replication/TestThreadPoolRequestReplicator.java
+index 3d5bc1ea09953a4d89234b6406ebeb90e661ca16..51a7ab4eeff808de92f92282c6ac164c9a57c932 100644
+--- a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/test/java/org/apache/nifi/cluster/coordination/http/replication/TestThreadPoolRequestReplicator.java
++++ b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/test/java/org/apache/nifi/cluster/coordination/http/replication/TestThreadPoolRequestReplicator.java
+@@ -33,6 +33,7 @@ import org.apache.nifi.util.NiFiProperties;
+ import org.apache.nifi.web.api.entity.Entity;
+ import org.apache.nifi.web.api.entity.ProcessorEntity;
+ import org.apache.nifi.web.security.ProxiedEntitiesUtils;
++import org.apache.nifi.web.security.http.SecurityCookieName;
+ import org.apache.nifi.web.security.token.NiFiAuthenticationToken;
+ import org.junit.jupiter.api.AfterAll;
+ import org.junit.jupiter.api.BeforeAll;
+@@ -54,6 +55,7 @@ import java.util.Collections;
+ import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.LinkedHashSet;
++import java.util.List;
+ import java.util.Map;
+ import java.util.Set;
+ import java.util.concurrent.CountDownLatch;
+@@ -72,6 +74,7 @@ import static org.mockito.Mockito.when;
+ public class TestThreadPoolRequestReplicator {
+ 
+     private static final String NODE_CONTINUE = "202-Accepted";
++    private static final String USER_IDENTITY = "test-user";
+ 
+     @BeforeAll
+     public static void setupClass() {
+@@ -512,6 +515,40 @@ public class TestThreadPoolRequestReplicator {
+         }, Status.INTERNAL_SERVER_ERROR, 0L, null);
+     }
+ 
++    @Test
++    public void testUpdateRequestHeadersReplacesCaseVariantProxiedEntityHeaders() {
++        withReplicator(replicator -> {
++            final NiFiUser user = new StandardNiFiUser.Builder().identity(USER_IDENTITY).build();
++            final Map<String, String> headers = new HashMap<>();
++            for (final String headerName : List.of(ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN, ProxiedEntitiesUtils.PROXY_ENTITY_GROUPS)) {
++                headers.put(headerName.toLowerCase(), "<other-user>");
++                headers.put(headerName.toUpperCase(), "<another-user>");
++            }
++
++            replicator.updateRequestHeaders(headers, user);
++
++            assertEquals(Set.of(ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN, ProxiedEntitiesUtils.PROXY_ENTITY_GROUPS), headers.keySet());
++            assertEquals("<" + USER_IDENTITY + ">", headers.get(ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN));
++            assertEquals("<>", headers.get(ProxiedEntitiesUtils.PROXY_ENTITY_GROUPS));
++        });
++    }
++
++    @Test
++    public void testUpdateRequestHeadersRemovesEveryCaseVariantOfCredentials() {
++        withReplicator(replicator -> {
++            final NiFiUser user = new StandardNiFiUser.Builder().identity(USER_IDENTITY).build();
++            final Map<String, String> headers = new HashMap<>();
++            headers.put("Authorization", "Bearer token");
++            headers.put("AUTHORIZATION", "Bearer token");
++            headers.put("Cookie", "%s=token".formatted(SecurityCookieName.AUTHORIZATION_BEARER.getName()));
++            headers.put("cookie", "%s=token; kept=value".formatted(SecurityCookieName.REQUEST_TOKEN.getName()));
++
++            replicator.updateRequestHeaders(headers, user);
++
++            assertEquals(Set.of(ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN, ProxiedEntitiesUtils.PROXY_ENTITY_GROUPS, "cookie"), headers.keySet());
++            assertEquals("kept=value", headers.get("cookie"));
++        });
++    }
+ 
+     private void withReplicator(final WithReplicator function) {
+         withReplicator(function, Response.Status.OK, 0L, null);
+diff --git a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/test/java/org/apache/nifi/cluster/coordination/http/replication/client/TestStandardHttpReplicationClient.java b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/test/java/org/apache/nifi/cluster/coordination/http/replication/client/TestStandardHttpReplicationClient.java
+index 485011309a45eee864f8250bfcae6b1749dd7729..f22434f4917e46b5a92cc1070df734483271d0f8 100644
+--- a/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/test/java/org/apache/nifi/cluster/coordination/http/replication/client/TestStandardHttpReplicationClient.java
++++ b/nifi-framework-bundle/nifi-framework/nifi-framework-cluster/src/test/java/org/apache/nifi/cluster/coordination/http/replication/client/TestStandardHttpReplicationClient.java
+@@ -38,6 +38,7 @@ import java.io.ByteArrayInputStream;
+ import java.io.IOException;
+ import java.net.URI;
+ import java.util.Collections;
++import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.Set;
+@@ -83,6 +84,11 @@ class TestStandardHttpReplicationClient {
+ 
+     private static final String STATUS_PSEUDO_HEADER = ":status";
+ 
++    private static final String CUSTOM_HEADER = "X-Custom";
++    private static final String CUSTOM_HEADER_LOWER = "x-custom";
++    private static final String CUSTOM_HEADER_VALUE = "same";
++    private static final String CUSTOM_HEADER_OTHER_VALUE = "other";
++
+     @Mock
+     private WebClientService webClientService;
+ 
+@@ -125,6 +131,27 @@ class TestStandardHttpReplicationClient {
+         assertArrayEquals(EMPTY_MAP_SERIALIZED, standardPreparedRequest.requestBody());
+     }
+ 
++    @Test
++    void testPrepareRequestRejectsConflictingHeaderValues() {
++        final Map<String, String> headers = new LinkedHashMap<>();
++        headers.put(CUSTOM_HEADER, CUSTOM_HEADER_VALUE);
++        headers.put(CUSTOM_HEADER_LOWER, CUSTOM_HEADER_OTHER_VALUE);
++
++        assertThrows(IllegalArgumentException.class, () -> client.prepareRequest(GET_METHOD, headers, Collections.emptyMap()));
++    }
++
++    @Test
++    void testPrepareRequestCollapsesIdenticalHeaderValues() {
++        final Map<String, String> headers = new LinkedHashMap<>();
++        headers.put(CUSTOM_HEADER, CUSTOM_HEADER_VALUE);
++        headers.put(CUSTOM_HEADER_LOWER, CUSTOM_HEADER_VALUE);
++
++        final PreparedRequest preparedRequest = client.prepareRequest(GET_METHOD, headers, Collections.emptyMap());
++
++        assertEquals(CUSTOM_HEADER_VALUE, preparedRequest.getHeaders().get(CUSTOM_HEADER_LOWER));
++        assertNull(preparedRequest.getHeaders().get(CUSTOM_HEADER));
++    }
++
+     @Test
+     void testReplicateIllegalArgumentException() {
+         assertThrows(IllegalArgumentException.class, () -> client.replicate(null, REPLICATE_URI));
+diff --git a/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-api/src/main/java/org/apache/nifi/web/api/ApplicationResource.java b/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-api/src/main/java/org/apache/nifi/web/api/ApplicationResource.java
+index 5b48502d118eaa1ff9a0f1b8bee14fd1eaaa6378..03ae35a96ed8744764e891bf9eae8b70d594c92e 100644
+--- a/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-api/src/main/java/org/apache/nifi/web/api/ApplicationResource.java
++++ b/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-api/src/main/java/org/apache/nifi/web/api/ApplicationResource.java
+@@ -329,7 +329,11 @@ public abstract class ApplicationResource {
+         }
+ 
+         final URI requestUri = RequestUriBuilder.fromHttpServletRequest(httpServletRequest).build();
+-        // Set Proxy Headers based on resolved URI from supported values
++        // Resolved proxy headers replace inbound values. The header map is case-sensitive, so a differently
++        // cased name would otherwise remain beside the canonical name.
++        removeHeaderIgnoreCase(result, ProxyHeader.PROXY_SCHEME.getHeader());
++        removeHeaderIgnoreCase(result, ProxyHeader.PROXY_HOST.getHeader());
++        removeHeaderIgnoreCase(result, ProxyHeader.PROXY_PORT.getHeader());
+         result.put(ProxyHeader.PROXY_SCHEME.getHeader(), requestUri.getScheme());
+         result.put(ProxyHeader.PROXY_HOST.getHeader(), requestUri.getHost());
+         result.put(ProxyHeader.PROXY_PORT.getHeader(), Integer.toString(requestUri.getPort()));
+@@ -337,6 +341,10 @@ public abstract class ApplicationResource {
+         return result;
+     }
+ 
++    private static void removeHeaderIgnoreCase(final Map<String, String> headers, final String headerName) {
++        headers.keySet().removeIf(headerName::equalsIgnoreCase);
++    }
++
+     /**
+      * Checks whether the request is part of a two-phase commit style request (either phase 1 or phase 2)
+      *
+diff --git a/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-api/src/test/java/org/apache/nifi/web/api/TestApplicationResource.java b/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-api/src/test/java/org/apache/nifi/web/api/TestApplicationResource.java
+index c0bed9a91f820a7d975e4dba2666bb417d27b211..24862854cbdc73b3629aa46d91f023e7254cbcb6 100644
+--- a/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-api/src/test/java/org/apache/nifi/web/api/TestApplicationResource.java
++++ b/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-api/src/test/java/org/apache/nifi/web/api/TestApplicationResource.java
+@@ -83,6 +83,50 @@ public class TestApplicationResource {
+         resource.setProperties(new NiFiProperties());
+     }
+ 
++    @Test
++    public void testGetHeadersReplacesCaseVariantProxyHeaders() {
++        final String proxyHostLower = "x-proxyhost";
++        final String proxySchemeLower = "x-proxyscheme";
++        final String proxyPortLower = "x-proxyport";
++        final String acceptHeader = "Accept";
++        final String acceptValue = "application/json";
++        final String inboundScheme = "http";
++        final String inboundPort = "443";
++        final String proxyHostWithPort = HOST + ":" + PORT;
++
++        when(request.getHeaderNames()).thenReturn(Collections.enumeration(List.of(proxyHostLower, proxySchemeLower, proxyPortLower, acceptHeader)));
++        when(request.getHeader(anyString())).thenAnswer(invocation -> {
++            final String headerName = invocation.getArgument(0, String.class);
++            if (ProxyHeader.PROXY_HOST.getHeader().equalsIgnoreCase(headerName)) {
++                return proxyHostWithPort;
++            }
++
++            if (ProxyHeader.PROXY_SCHEME.getHeader().equalsIgnoreCase(headerName)) {
++                return inboundScheme;
++            }
++
++            if (ProxyHeader.PROXY_PORT.getHeader().equalsIgnoreCase(headerName)) {
++                return inboundPort;
++            }
++
++            if (acceptHeader.equalsIgnoreCase(headerName)) {
++                return acceptValue;
++            }
++
++            return null;
++        });
++
++        final Map<String, String> headers = resource.getHeaders();
++
++        assertEquals(HOST, headers.get(ProxyHeader.PROXY_HOST.getHeader()));
++        assertEquals(inboundScheme, headers.get(ProxyHeader.PROXY_SCHEME.getHeader()));
++        assertEquals(Integer.toString(PORT), headers.get(ProxyHeader.PROXY_PORT.getHeader()));
++        assertEquals(acceptValue, headers.get(acceptHeader));
++        assertEquals(1, headers.keySet().stream().filter(ProxyHeader.PROXY_HOST.getHeader()::equalsIgnoreCase).count());
++        assertEquals(1, headers.keySet().stream().filter(ProxyHeader.PROXY_SCHEME.getHeader()::equalsIgnoreCase).count());
++        assertEquals(1, headers.keySet().stream().filter(ProxyHeader.PROXY_PORT.getHeader()::equalsIgnoreCase).count());
++    }
++
+     @Test
+     public void testGenerateUriShouldBlockProxyContextPathHeaderIfNotInAllowList() {
+         when(request.getHeader(anyString())).thenAnswer(new RequestAnswer());
+diff --git a/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-security/src/main/java/org/apache/nifi/web/security/x509/X509AuthenticationFilter.java b/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-security/src/main/java/org/apache/nifi/web/security/x509/X509AuthenticationFilter.java
+index 1ee58c6616427c50ef1997c061628f02a65472d3..2d515279e5cf96a5e38faf0f99bba952b8ceca4c 100644
+--- a/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-security/src/main/java/org/apache/nifi/web/security/x509/X509AuthenticationFilter.java
++++ b/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-security/src/main/java/org/apache/nifi/web/security/x509/X509AuthenticationFilter.java
+@@ -16,6 +16,7 @@
+  */
+ package org.apache.nifi.web.security.x509;
+ 
++import org.apache.nifi.web.security.InvalidAuthenticationException;
+ import org.apache.nifi.web.security.NiFiAuthenticationFilter;
+ import org.apache.nifi.web.security.ProxiedEntitiesUtils;
+ import org.slf4j.Logger;
+@@ -25,6 +26,7 @@ import org.springframework.security.web.authentication.preauth.x509.X509Principa
+ 
+ import jakarta.servlet.http.HttpServletRequest;
+ import java.security.cert.X509Certificate;
++import java.util.Enumeration;
+ 
+ /**
+  * Custom X509 filter that will inspect the HTTP headers for a proxied user before extracting the user details from the client certificate.
+@@ -49,6 +51,9 @@ public class X509AuthenticationFilter extends NiFiAuthenticationFilter {
+             return null;
+         }
+ 
++        rejectMultipleHeaderValues(request, ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN);
++        rejectMultipleHeaderValues(request, ProxiedEntitiesUtils.PROXY_ENTITY_GROUPS);
++
+         final String proxiedEntitiesChain = request.getHeader(ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN);
+         logger.debug("Raw {} - {}", ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN, proxiedEntitiesChain);
+ 
+@@ -73,4 +78,17 @@ public class X509AuthenticationFilter extends NiFiAuthenticationFilter {
+         this.principalExtractor = principalExtractor;
+     }
+ 
++    private static void rejectMultipleHeaderValues(final HttpServletRequest request, final String headerName) {
++        final Enumeration<String> headerValues = request.getHeaders(headerName);
++        int valueCount = 0;
++        while (headerValues.hasMoreElements()) {
++            headerValues.nextElement();
++            valueCount++;
++        }
++
++        if (valueCount > 1) {
++            throw new InvalidAuthenticationException("Request provided multiple values for header [%s]".formatted(headerName));
++        }
++    }
++
+ }
+diff --git a/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-security/src/test/java/org/apache/nifi/web/security/x509/X509AuthenticationFilterTest.java b/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-security/src/test/java/org/apache/nifi/web/security/x509/X509AuthenticationFilterTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..548f77c1cc517cb6cd4a5355e739dea79056c402
+--- /dev/null
++++ b/nifi-framework-bundle/nifi-framework/nifi-web/nifi-web-security/src/test/java/org/apache/nifi/web/security/x509/X509AuthenticationFilterTest.java
+@@ -0,0 +1,103 @@
++/*
++ * Licensed to the Apache Software Foundation (ASF) under one or more
++ * contributor license agreements.  See the NOTICE file distributed with
++ * this work for additional information regarding copyright ownership.
++ * The ASF licenses this file to You under the Apache License, Version 2.0
++ * (the "License"); you may not use this file except in compliance with
++ * the License.  You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package org.apache.nifi.web.security.x509;
++
++import org.apache.nifi.web.security.InvalidAuthenticationException;
++import org.apache.nifi.web.security.NiFiWebAuthenticationDetails;
++import org.apache.nifi.web.security.ProxiedEntitiesUtils;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.mock.web.MockHttpServletRequest;
++import org.springframework.security.core.Authentication;
++import org.springframework.security.web.authentication.preauth.x509.X509PrincipalExtractor;
++
++import java.security.cert.X509Certificate;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertInstanceOf;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.mockito.Mockito.mock;
++
++class X509AuthenticationFilterTest {
++
++    private static final String CLIENT_CERTIFICATE_ATTRIBUTE = "jakarta.servlet.request.X509Certificate";
++
++    private static final String ALICE = "alice";
++
++    private static final String BOB = "bob";
++
++    private static final String ANALYSTS = "analysts";
++
++    private static final String OPERATORS = "operators";
++
++    private X509AuthenticationFilter filter;
++
++    @BeforeEach
++    void setup() {
++        filter = new X509AuthenticationFilter();
++        filter.setCertificateExtractor(new X509CertificateExtractor());
++        filter.setPrincipalExtractor(mock(X509PrincipalExtractor.class));
++        filter.setAuthenticationDetailsSource(NiFiWebAuthenticationDetails::new);
++    }
++
++    @Test
++    void testMultipleProxiedEntitiesChainValuesRejected() {
++        final MockHttpServletRequest request = secureRequestWithCertificate();
++        request.addHeader(ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN, formatEntities(ALICE));
++        request.addHeader(ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN, formatEntities(BOB));
++
++        assertThrows(InvalidAuthenticationException.class, () -> filter.attemptAuthentication(request));
++    }
++
++    @Test
++    void testMultipleProxiedEntityGroupsValuesRejected() {
++        final MockHttpServletRequest request = secureRequestWithCertificate();
++        request.addHeader(ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN, formatEntities(ALICE));
++        request.addHeader(ProxiedEntitiesUtils.PROXY_ENTITY_GROUPS, formatEntities(ANALYSTS));
++        request.addHeader(ProxiedEntitiesUtils.PROXY_ENTITY_GROUPS, formatEntities(OPERATORS));
++
++        assertThrows(InvalidAuthenticationException.class, () -> filter.attemptAuthentication(request));
++    }
++
++    @Test
++    void testSingleProxiedEntityHeaderPassedThrough() {
++        final MockHttpServletRequest request = secureRequestWithCertificate();
++        request.addHeader(ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN, formatEntities(ALICE));
++        request.addHeader(ProxiedEntitiesUtils.PROXY_ENTITY_GROUPS, formatEntities(ANALYSTS));
++
++        final Authentication authentication = filter.attemptAuthentication(request);
++
++        final X509AuthenticationRequestToken token = assertInstanceOf(X509AuthenticationRequestToken.class, authentication);
++        assertEquals(formatEntities(ALICE), token.getProxiedEntitiesChain());
++        assertEquals(formatEntities(ANALYSTS), token.getProxiedEntityGroups());
++    }
++
++    private static MockHttpServletRequest secureRequestWithCertificate() {
++        final MockHttpServletRequest request = new MockHttpServletRequest();
++        request.setSecure(true);
++        request.setAttribute(CLIENT_CERTIFICATE_ATTRIBUTE, new X509Certificate[] {mock(X509Certificate.class)});
++        return request;
++    }
++
++    private static String formatEntities(final String... entities) {
++        final StringBuilder formattedEntities = new StringBuilder();
++        for (final String entity : entities) {
++            formattedEntities.append('<').append(entity).append('>');
++        }
++        return formattedEntities.toString();
++    }
++}
+diff --git a/nifi-registry/nifi-registry-core/nifi-registry-web-api/src/main/java/org/apache/nifi/registry/web/security/authentication/x509/X509IdentityProvider.java b/nifi-registry/nifi-registry-core/nifi-registry-web-api/src/main/java/org/apache/nifi/registry/web/security/authentication/x509/X509IdentityProvider.java
+index 543d6be17a23679c25f0731a969054cb57e2a4f4..161f5831be4a751b9df9f1892d95768d2e75a3a5 100644
+--- a/nifi-registry/nifi-registry-core/nifi-registry-web-api/src/main/java/org/apache/nifi/registry/web/security/authentication/x509/X509IdentityProvider.java
++++ b/nifi-registry/nifi-registry-core/nifi-registry-web-api/src/main/java/org/apache/nifi/registry/web/security/authentication/x509/X509IdentityProvider.java
+@@ -35,6 +35,7 @@ import jakarta.servlet.http.HttpServletRequest;
+ import java.security.cert.CertificateExpiredException;
+ import java.security.cert.CertificateNotYetValidException;
+ import java.security.cert.X509Certificate;
++import java.util.Enumeration;
+ import java.util.concurrent.TimeUnit;
+ 
+ /**
+@@ -108,6 +109,8 @@ public class X509IdentityProvider implements IdentityProvider {
+             return null;
+         }
+ 
++        rejectMultipleHeaderValues(servletRequest, ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN);
++
+         // extract the principal
+         final Object certificatePrincipal = principalExtractor.extractPrincipal(certificates[0]);
+         final String principal = certificatePrincipal.toString();
+@@ -172,4 +175,17 @@ public class X509IdentityProvider implements IdentityProvider {
+         certificate.checkValidity();
+     }
+ 
++    private static void rejectMultipleHeaderValues(final HttpServletRequest request, final String headerName) {
++        final Enumeration<String> headerValues = request.getHeaders(headerName);
++        int valueCount = 0;
++        while (headerValues.hasMoreElements()) {
++            headerValues.nextElement();
++            valueCount++;
++        }
++
++        if (valueCount > 1) {
++            throw new InvalidCredentialsException("Request provided multiple values for header %s".formatted(headerName));
++        }
++    }
++
+ }
+diff --git a/nifi-registry/nifi-registry-core/nifi-registry-web-api/src/test/java/org/apache/nifi/registry/web/security/authentication/x509/X509IdentityProviderTest.java b/nifi-registry/nifi-registry-core/nifi-registry-web-api/src/test/java/org/apache/nifi/registry/web/security/authentication/x509/X509IdentityProviderTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb7770e226b1ad1ae04211a284bd4091963b9885
+--- /dev/null
++++ b/nifi-registry/nifi-registry-core/nifi-registry-web-api/src/test/java/org/apache/nifi/registry/web/security/authentication/x509/X509IdentityProviderTest.java
+@@ -0,0 +1,99 @@
++/*
++ * Licensed to the Apache Software Foundation (ASF) under one or more
++ * contributor license agreements.  See the NOTICE file distributed with
++ * this work for additional information regarding copyright ownership.
++ * The ASF licenses this file to You under the Apache License, Version 2.0
++ * (the "License"); you may not use this file except in compliance with
++ * the License.  You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package org.apache.nifi.registry.web.security.authentication.x509;
++
++import jakarta.servlet.http.HttpServletRequest;
++import org.apache.nifi.registry.security.authentication.AuthenticationRequest;
++import org.apache.nifi.registry.security.authentication.exception.InvalidCredentialsException;
++import org.apache.nifi.registry.security.util.ProxiedEntitiesUtils;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.security.web.authentication.preauth.x509.X509PrincipalExtractor;
++
++import java.security.cert.X509Certificate;
++import java.util.Collections;
++import java.util.List;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertInstanceOf;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.when;
++
++class X509IdentityProviderTest {
++
++    private static final String HTTP_METHOD = "GET";
++
++    private static final String CERTIFICATE_PRINCIPAL = "CN=node";
++
++    private static final String ALICE = "alice";
++
++    private static final String BOB = "bob";
++
++    private X509IdentityProvider provider;
++
++    private X509PrincipalExtractor principalExtractor;
++
++    private X509Certificate certificate;
++
++    @BeforeEach
++    void setup() {
++        principalExtractor = mock(X509PrincipalExtractor.class);
++        certificate = mock(X509Certificate.class);
++        final X509CertificateExtractor certificateExtractor = mock(X509CertificateExtractor.class);
++        when(certificateExtractor.extractClientCertificate(any(HttpServletRequest.class))).thenReturn(new X509Certificate[] {certificate});
++        provider = new X509IdentityProvider(principalExtractor, certificateExtractor);
++    }
++
++    @Test
++    void testMultipleProxiedEntitiesChainValuesRejected() {
++        final HttpServletRequest request = secureRequest(formatEntities(ALICE), formatEntities(BOB));
++
++        assertThrows(InvalidCredentialsException.class, () -> provider.extractCredentials(request));
++    }
++
++    @Test
++    void testSingleProxiedEntitiesChainPassedThrough() {
++        when(principalExtractor.extractPrincipal(certificate)).thenReturn(CERTIFICATE_PRINCIPAL);
++        final String chain = formatEntities(ALICE);
++        final HttpServletRequest request = secureRequest(chain);
++
++        final AuthenticationRequest authenticationRequest = provider.extractCredentials(request);
++
++        final X509AuthenticationRequestDetails details = assertInstanceOf(X509AuthenticationRequestDetails.class, authenticationRequest.getDetails());
++        assertEquals(chain, details.getProxiedEntitiesChain());
++        assertEquals(HTTP_METHOD, details.getHttpMethod());
++    }
++
++    private HttpServletRequest secureRequest(final String... chainValues) {
++        final HttpServletRequest request = mock(HttpServletRequest.class);
++        when(request.isSecure()).thenReturn(true);
++        when(request.getMethod()).thenReturn(HTTP_METHOD);
++        when(request.getHeaders(ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN)).thenReturn(Collections.enumeration(List.of(chainValues)));
++        when(request.getHeader(ProxiedEntitiesUtils.PROXY_ENTITIES_CHAIN)).thenReturn(chainValues[0]);
++        return request;
++    }
++
++    private static String formatEntities(final String... entities) {
++        final StringBuilder formattedEntities = new StringBuilder();
++        for (final String entity : entities) {
++            formattedEntities.append('<').append(entity).append('>');
++        }
++        return formattedEntities.toString();
++    }
++}
