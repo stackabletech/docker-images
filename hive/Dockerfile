@@ -116,6 +116,11 @@ ln -s "/stackable/jmx/jmx_prometheus_javaagent-${JMX_EXPORTER_VERSION}.jar" /sta
 # Needed to run housekeeping jobs, see footnote <1> below
 cp /stackable/patched-libs/maven/org/apache/hadoop/hadoop-mapreduce-client-core/${HADOOP_VERSION}-stackable${RELEASE_VERSION}/hadoop-mapreduce-client-core-${HADOOP_VERSION}-stackable${RELEASE_VERSION}.jar /stackable/apache-hive-metastore-${PRODUCT_VERSION}-stackable${RELEASE_VERSION}-bin/lib/
 
+# Remove the web UIs of the HDFS daemons, which the metastore doesn't run, together with the SBOM that
+# lists their JavaScript libraries. Otherwise vulnerability scanners would still report those.
+rm -rf /stackable/hadoop-${HADOOP_VERSION}-stackable${RELEASE_VERSION}/share/hadoop/*/webapps
+rm -f /stackable/hadoop-${HADOOP_VERSION}-stackable${RELEASE_VERSION}/hadoop-webapps-*.cdx.json
+
 # We're removing these to make the intermediate layer smaller
 # This can be necessary even though it's only a builder image because the GitHub Action Runners only have very limited space available
 # and we are sometimes running into errors because we're out of space.
