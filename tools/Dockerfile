@@ -20,7 +20,7 @@ LABEL name="Stackable Tools" \
     description="Stackable Tools for Kubernetes."
 
 RUN microdnf update && \
-    microdnf install \
+    microdnf install --nodocs \
     gettext \
     gzip \
     iputils \

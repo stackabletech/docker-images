@@ -14,7 +14,7 @@ All notable changes to this project will be documented in this file.
 - nifi: Removed patch for [NIFI-15901](https://issues.apache.org/jira/browse/NIFI-15901) ([#1767]).
 - airflow, nifi: Install `git-core` instead of `git`, which drops Perl (62 `perl*` packages) and `git-core-doc`, neither of which git-sync needs ([#1771]).
 - opensearch-dashboards: Replace the Node.js runtime bundled with the release by the one the image is built with, so the image ships a single, up to date Node.js. The second Node.js in `/usr/local/bin`, the Node.js C headers, npm and the Node.js 14 fallback in `3.1.0` are gone ([#1771]).
-- all: Install the packages in the final images without their documentation. This affects stackable-base, and with it every image, and the packages installed by hadoop, hbase, kafka, opa, superset, trino and trino-cli ([#1774]).
+- all: Install the packages in the final images without their documentation. This affects stackable-base, and with it every image, and the packages installed by hadoop, hbase, kafka, opa, superset, tools, trino and trino-cli ([#1774], [#XXXX]).
 - trino: Install `openssl` explicitly. The worker preStop hook of the trino-operator needs it to sign the graceful shutdown request; it was only present because `pam` pulled it in ([#1777]).
 
 ### Removed
@@ -24,6 +24,7 @@ All notable changes to this project will be documented in this file.
 - hadoop, hive: Remove the static native libraries (`lib/native/*.a`) and the jdiff API compatibility reports, neither of which is used at runtime ([#1774]).
 - airflow: Remove the second copy of `uv` and `uvx` in `/bin`. Airflow uses the one in its virtual environment, which stays ([#1774]).
 - airflow, superset: Remove the `patchable` binary and the npm and Yarn mirror configuration, which are only needed for the build ([#1774]).
+- hive: Remove the web UIs of the HDFS daemons (`share/hadoop/*/webapps`) and the SBOM of their JavaScript libraries. The metastore doesn't run these daemons ([#XXXX]).
 
 ### Fixed
 
@@ -44,6 +45,7 @@ All notable changes to this project will be documented in this file.
 [#1777]: https://github.com/stackabletech/docker-images/pull/1777
 [#1781]: https://github.com/stackabletech/docker-images/pull/1781
 [#1782]: https://github.com/stackabletech/docker-images/pull/1782
+[#XXXX]: https://github.com/stackabletech/docker-images/pull/XXXX
 
 ## [26.7.1] - 2026-12-16
 
