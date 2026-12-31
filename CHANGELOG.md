@@ -34,6 +34,7 @@ All notable changes to this project will be documented in this file.
 - nifi: Backport [NIFI-16417](https://issues.apache.org/jira/browse/NIFI-16417) to fix CVE-2026-107163, which let any authenticated user act as another user, for `2.6.0`, `2.9.0` and `2.12.0` ([#1781]).
 - nifi: Backport [NIFI-15875](https://issues.apache.org/jira/browse/NIFI-15875) to fix CVE-2026-44911, missing authorization checks when verifying a component configuration, for `2.6.0` and `2.9.0` ([#1781]).
 - druid: Backport [apache/druid#20650](https://github.com/apache/druid/pull/20650) to fix CVE-2026-111799, which let users with read access to a datasource execute arbitrary code, for `37.0.0` ([#1782]).
+- opensearch-dashboards: Backport [#10987](https://github.com/opensearch-project/OpenSearch-Dashboards/pull/10987) and a part of [#12160](https://github.com/opensearch-project/OpenSearch-Dashboards/pull/12160) to fix CVE-2026-18420, which let authenticated users execute arbitrary code on the server, for `3.1.0` and `3.6.0` ([#XXXX]).
 
 [#1749]: https://github.com/stackabletech/docker-images/pull/1749
 [#1760]: https://github.com/stackabletech/docker-images/pull/1760
@@ -46,6 +47,7 @@ All notable changes to this project will be documented in this file.
 [#1781]: https://github.com/stackabletech/docker-images/pull/1781
 [#1782]: https://github.com/stackabletech/docker-images/pull/1782
 [#1783]: https://github.com/stackabletech/docker-images/pull/1783
+[#XXXX]: https://github.com/stackabletech/docker-images/pull/XXXX
 
 ## [26.7.1] - 2026-12-16
 
