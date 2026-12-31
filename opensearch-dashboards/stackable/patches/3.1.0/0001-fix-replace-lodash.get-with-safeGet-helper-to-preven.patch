@@ -1,0 +1,88 @@
+From d7aad1859d8c6872945047f54fc42383c5cc954d Mon Sep 17 00:00:00 2001
+From: Yulong Ruan <ruanyl@amazon.com>
+Date: Fri, 28 Nov 2025 17:26:19 +0800
+Subject: fix: replace lodash.get with safeGet helper to prevent prototype
+ pollution (#10987)
+
+* feat: replace lodash.get with safeGet helper to prevent prototype pollution
+
+Signed-off-by: Yulong Ruan <ruanyl@amazon.com>
+
+* Changeset file for PR #10987 created/updated
+
+---------
+
+Signed-off-by: Yulong Ruan <ruanyl@amazon.com>
+Co-authored-by: opensearch-changeset-bot[bot] <154024398+opensearch-changeset-bot[bot]@users.noreply.github.com>
+---
+ changelogs/fragments/10987.yml                |  2 ++
+ .../vis_data/helpers/get_sibling_agg_value.js |  3 +-
+ .../server/lib/vis_data/helpers/safe_get.js   | 31 +++++++++++++++++++
+ 3 files changed, 35 insertions(+), 1 deletion(-)
+ create mode 100644 changelogs/fragments/10987.yml
+ create mode 100644 src/plugins/vis_type_timeseries/server/lib/vis_data/helpers/safe_get.js
+
+diff --git a/changelogs/fragments/10987.yml b/changelogs/fragments/10987.yml
+new file mode 100644
+index 0000000000000000000000000000000000000000..d75cce9a06211abbe838c42980b9b5a7fb46a12e
+--- /dev/null
++++ b/changelogs/fragments/10987.yml
+@@ -0,0 +1,2 @@
++fix:
++- Replace lodash.get with safeGet helper to prevent prototype pollution ([#10987](https://github.com/opensearch-project/OpenSearch-Dashboards/pull/10987))
+\ No newline at end of file
+diff --git a/src/plugins/vis_type_timeseries/server/lib/vis_data/helpers/get_sibling_agg_value.js b/src/plugins/vis_type_timeseries/server/lib/vis_data/helpers/get_sibling_agg_value.js
+index 18f07886812306f062eea77d248359a8356f52e6..3accde292be3edba90bd490cd95a27d20974c725 100644
+--- a/src/plugins/vis_type_timeseries/server/lib/vis_data/helpers/get_sibling_agg_value.js
++++ b/src/plugins/vis_type_timeseries/server/lib/vis_data/helpers/get_sibling_agg_value.js
+@@ -29,11 +29,12 @@
+  */
+ 
+ import _ from 'lodash';
++import { safeGet } from './safe_get';
+ 
+ export const getSiblingAggValue = (row, metric) => {
+   let key = metric.type.replace(/_bucket$/, '');
+   if (key === 'std_deviation' && _.includes(['upper', 'lower'], metric.mode)) {
+     key = `std_deviation_bounds.${metric.mode}`;
+   }
+-  return _.get(row, `${metric.id}.${key}`);
++  return safeGet(row, `${metric.id}.${key}`);
+ };
+diff --git a/src/plugins/vis_type_timeseries/server/lib/vis_data/helpers/safe_get.js b/src/plugins/vis_type_timeseries/server/lib/vis_data/helpers/safe_get.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a5afb364085a8b32e55a9b873b5e8cc8ee2f472
+--- /dev/null
++++ b/src/plugins/vis_type_timeseries/server/lib/vis_data/helpers/safe_get.js
+@@ -0,0 +1,31 @@
++/*
++ * Copyright OpenSearch Contributors
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++// A safe get function that blocks prototype access
++export function safeGet(object, path, defaultValue) {
++  const pathArray = Array.isArray(path) ? path : path.split('.');
++
++  // Block dangerous prototype pollution paths
++  const dangerousPaths = ['__proto__', 'constructor', 'prototype'];
++  for (const segment of pathArray) {
++    if (dangerousPaths.includes(segment)) {
++      return defaultValue;
++    }
++  }
++
++  // Use standard property access instead of lodash.get
++  let result = object;
++  for (const key of pathArray) {
++    if (result == null || typeof result !== 'object') {
++      return defaultValue;
++    }
++    // Only access own properties, not inherited ones
++    if (!Object.prototype.hasOwnProperty.call(result, key)) {
++      return defaultValue;
++    }
++    result = result[key];
++  }
++  return result !== undefined ? result : defaultValue;
++}
